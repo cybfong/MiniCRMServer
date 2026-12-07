@@ -18,30 +18,46 @@ import java.util.function.Function;
 
 @Service
 public class JwtService {
+    // Use long to prevent integer overflow
+    private static final long ACCESS_TOKEN_EXPIRATION = 1000L * 60 * 15 ; // 15 minutes
+    private static final long REFRESH_TOKEN_EXPIRATION = 1000L * 60 * 60 * 24; // 24 hours
+    private static final String TOKEN_TYPE_CLAIM = "type";
+    private static final String REFRESH_TOKEN_TYPE = "refresh";
+
     private final String secretKey;
 
     public JwtService() {
         secretKey = generateSecretKey();
     }
 
-    // valid for X minutes
-    private static final int TOKEN_EXPIRATION_TIME = 1000 * 60 * 60;
-
     public String generateSecretKey() {
         try {
             KeyGenerator keyGenerator = KeyGenerator.getInstance("HmacSHA256");
-            SecretKey secretKey = keyGenerator.generateKey();
-            // System.out.println("Generated Secret Key: " + secretKey.toString());
-            return Base64.getEncoder().encodeToString(secretKey.getEncoded());
+            SecretKey generatedKey = keyGenerator.generateKey();
+            // System.out.println("Generated Secret Key: " + generatedKey.toString());
+            return Base64.getEncoder().encodeToString(generatedKey.getEncoded());
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException("Error generating secret key", e);
         }
     }
 
-    public String generateToken(String username) {
-        Map<String, Object> claims = new HashMap<>();
-        return Jwts.builder().claims(claims).subject(username).issuedAt(new Date(System.currentTimeMillis())).expiration(new Date(System.currentTimeMillis() + TOKEN_EXPIRATION_TIME))
-                .signWith(getKey()).compact();
+    public String generateAccessToken(String username) {
+        return buildToken(new HashMap<>(), username, ACCESS_TOKEN_EXPIRATION);
+    }
+
+    public String generateRefreshToken(String username) {
+        return buildToken(Map.of(TOKEN_TYPE_CLAIM, REFRESH_TOKEN_TYPE), username, REFRESH_TOKEN_EXPIRATION);
+    }
+
+    private String buildToken(Map<String, Object> extraClaims, String username, long expiration) {
+        long now = System.currentTimeMillis();
+        return Jwts.builder()
+                .claims(extraClaims)
+                .subject(username)
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + expiration))
+                .signWith(getKey())
+                .compact();
     }
 
     private SecretKey getKey() {
@@ -51,6 +67,10 @@ public class JwtService {
 
     public String extractUserName(String token) {
         return extractClaim(token, Claims::getSubject);
+    }
+
+    public String extractTokenType(String token) {
+        return extractClaim(token, claims -> claims.get(TOKEN_TYPE_CLAIM, String.class));
     }
 
     private <T> T extractClaim(String token, Function<Claims, T> claimResolver) {
@@ -73,5 +93,30 @@ public class JwtService {
 
     private Date extractExpiration(String token) {
         return extractClaim(token, Claims::getExpiration);
+    }
+
+    // Helper to verify token signature & expiration without needing UserDetails from DB yet
+    public boolean isTokenValid(String token) {
+        try {
+            if (token == null || token.isBlank()) {
+                return false;
+            }
+            extractAllClaims(token);
+            return !isTokenExpired(token);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // Ensures only a refresh token (not an access token) can be used to mint a new access token
+    public boolean isRefreshTokenValid(String token) {
+        try {
+            if (!isTokenValid(token)) {
+                return false;
+            }
+            return REFRESH_TOKEN_TYPE.equals(extractTokenType(token));
+        } catch (Exception e) {
+            return false;
+        }
     }
 }
