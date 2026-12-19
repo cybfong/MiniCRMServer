@@ -2,6 +2,7 @@ package com.oji.mini_crm_server.service;
 
 import com.oji.mini_crm_server.model.Contact;
 import com.oji.mini_crm_server.model.Customer;
+import com.oji.mini_crm_server.model.User;
 import com.oji.mini_crm_server.repo.ContactRepository;
 import com.oji.mini_crm_server.repo.CustomerRepository;
 import org.springframework.stereotype.Service;
@@ -16,10 +17,13 @@ public class ContactService {
 
     private final ContactRepository contactRepository;
     private final CustomerRepository customerRepository;
+    private final CurrentUserService currentUserService;
 
-    public ContactService(ContactRepository contactRepository, CustomerRepository customerRepository) {
+    public ContactService(ContactRepository contactRepository, CustomerRepository customerRepository,
+                          CurrentUserService currentUserService) {
         this.contactRepository = contactRepository;
         this.customerRepository = customerRepository;
+        this.currentUserService = currentUserService;
     }
 
     public List<Contact> getAllContacts() {
@@ -54,6 +58,10 @@ public class ContactService {
 
         contact.setDeleted(false);
 
+        User currentUser = currentUserService.getCurrentUser();
+        contact.setCreatedBy(currentUser);
+        contact.setUpdatedBy(currentUser);
+
         return contactRepository.save(contact);
     }
 
@@ -67,17 +75,7 @@ public class ContactService {
             throw new RuntimeException("Contact already exists with email: " + contact.getEmail());
         }
 
-        if (contact.getCustomer() == null || contact.getCustomer().getId() == null) {
-            throw new RuntimeException("Customer is required");
-        }
-
-        Long customerId = contact.getCustomer().getId();
-
-        Customer customer =
-                customerRepository.findByDeletedFalseAndId(customerId).orElseThrow(() -> new RuntimeException(
-                        "Customer not found: " + customerId));
-
-        existingContact.setCustomer(customer);
+        User currentUser = currentUserService.getCurrentUser();
 
         existingContact.setEmail(contact.getEmail());
         existingContact.setFirstName(contact.getFirstName());
@@ -86,6 +84,7 @@ public class ContactService {
         existingContact.setJobTitle(contact.getJobTitle());
 
         existingContact.setUpdatedAt(LocalDateTime.now());
+        existingContact.setUpdatedBy(currentUser);
 
         return contactRepository.save(existingContact);
     }
@@ -100,8 +99,12 @@ public class ContactService {
         }
 
         Contact contact = contactOptional.get();
+
+        User currentUser = currentUserService.getCurrentUser();
+
         contact.setDeleted(true);
         contact.setUpdatedAt(LocalDateTime.now());
+        contact.setUpdatedBy(currentUser);
 
         contactRepository.save(contact);
 

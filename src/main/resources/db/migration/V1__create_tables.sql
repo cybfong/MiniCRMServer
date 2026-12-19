@@ -53,7 +53,11 @@ CREATE TABLE contacts
     updated_at  TIMESTAMP(6) NOT NULL,
 
     customer_id BIGINT       NOT NULL,
+    created_by  BIGINT       NOT NULL,
+    updated_by  BIGINT,
 
+    CONSTRAINT fk_contact_created_by FOREIGN KEY (created_by) REFERENCES users (user_id),
+    CONSTRAINT fk_contact_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id),
     CONSTRAINT fk_contact_customer FOREIGN KEY (customer_id) REFERENCES customers (customer_id)
 );
 

@@ -67,20 +67,9 @@ public class NoteService {
         Note existingNote = noteRepository.findByDeletedFalseAndId(noteId).orElseThrow(() -> new RuntimeException(
                 "Note not found: " + noteId));
 
-        if (note.getCustomer() == null || note.getCustomer().getId() == null) {
-            throw new RuntimeException("Customer is required");
-        }
-
-        Long customerId = note.getCustomer().getId();
-
         User currentUser = currentUserService.getCurrentUser();
 
-        Customer customer =
-                customerRepository.findByDeletedFalseAndId(customerId).orElseThrow(() -> new RuntimeException(
-                        "Customer not found: " + customerId));
-
         existingNote.setNoteText(note.getNoteText());
-        existingNote.setCustomer(customer);
         existingNote.setUpdatedAt(LocalDateTime.now());
         existingNote.setUpdatedBy(currentUser);
 
